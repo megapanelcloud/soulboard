@@ -11,7 +11,7 @@ All notable changes to this project are documented in this file. The format foll
 
 - A player who just joined or whose board changed gets the values of other plugins before the
   updates of players who already see them, so lines that depend on slow values appear sooner.
-- At most 64 threads fetch values of other plugins.
+- At most 64 threads fetch values of other plugins, at most five for one that hangs.
 - A value of another plugin longer than 256 characters is cut.
 - A board is only rebuilt when a rule, a frame or a value is due, and online players are counted
   once for all boards, so many players cost less.

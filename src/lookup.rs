@@ -21,6 +21,9 @@ use crate::session::Link;
 const WAIT: Duration = Duration::from_secs(1);
 /// Threads at most, counting dropped ones that still sit in a call.
 const MOST: usize = 64;
+/// Dropped threads of one name that may sit in a call, so that one stuck provider cannot take
+/// all the threads through reload after reload.
+const MOST_LEFT: usize = 4;
 
 struct Job {
     player: Uuid,
@@ -77,8 +80,8 @@ struct Lane {
 #[derive(Default)]
 struct Threads {
     lanes: HashMap<String, Lane>,
-    /// Dropped ones that have not ended.
-    dropped: Vec<JoinHandle<()>>,
+    /// Dropped ones that have not ended, with their names.
+    dropped: Vec<(String, JoinHandle<()>)>,
     /// Counts the drops: what was handed over before the last one never comes back.
     round: u64,
     /// Said once per round that there are no more threads.
@@ -87,7 +90,8 @@ struct Threads {
 }
 
 impl Threads {
-    /// The lane of `name`, opened if needed; `None` when there are threads enough.
+    /// The lane of `name`, opened if needed; `None` when there are threads enough, in all or
+    /// of this name.
     fn lane(&mut self, name: &str) -> std::io::Result<Option<&Lane>> {
         if self
             .lanes
@@ -95,8 +99,9 @@ impl Threads {
             .is_none_or(|lane| lane.thread.is_finished())
         {
             self.lanes.retain(|_, lane| !lane.thread.is_finished());
-            self.dropped.retain(|thread| !thread.is_finished());
-            if self.lanes.len() + self.dropped.len() >= MOST {
+            self.dropped.retain(|(_, thread)| !thread.is_finished());
+            let left = self.dropped.iter().filter(|(of, _)| of == name).count();
+            if left >= MOST_LEFT || self.lanes.len() + self.dropped.len() >= MOST {
                 return Ok(None);
             }
             self.lanes.insert(name.to_owned(), open(name)?);
@@ -106,11 +111,11 @@ impl Threads {
 
     /// Ends every thread; one inside a call ends when that comes back.
     fn drop_all(&mut self) {
-        for (_, lane) in self.lanes.drain() {
+        for (name, lane) in self.lanes.drain() {
             lane.shared.close();
-            self.dropped.push(lane.thread);
+            self.dropped.push((name, lane.thread));
         }
-        self.dropped.retain(|thread| !thread.is_finished());
+        self.dropped.retain(|(_, thread)| !thread.is_finished());
         self.round += 1;
         self.told_full = false;
     }
@@ -163,8 +168,8 @@ impl Lookups {
                 Ok(None) => {
                     if !std::mem::replace(&mut threads.told_full, true) {
                         warnings.push(format!(
-                            "all {MOST} threads for values of other plugins are taken; {} waits \
-                             for one to be free",
+                            "too many calls for values of other plugins have not come back; {} \
+                             waits for one to return",
                             written(&name)
                         ));
                     }
@@ -195,7 +200,7 @@ impl Lookups {
         let left = std::mem::take(&mut threads.dropped);
         drop(threads);
         let end = Instant::now() + WAIT;
-        while !left.iter().all(JoinHandle::is_finished) && Instant::now() < end {
+        while !left.iter().all(|(_, thread)| thread.is_finished()) && Instant::now() < end {
             thread::sleep(Duration::from_millis(5));
         }
     }

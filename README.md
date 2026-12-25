@@ -156,7 +156,8 @@ server: 100 players and 60 ms for each answer are about 6 seconds.
 A value that takes 50 ms or longer is named once in the server log, and once more if it does not
 answer for a second. `/sb reload` starts the fetching over, so a plugin that hung is asked again.
 There are at most 64 fetching threads, one for each value in use and for each call that has not
-come back; a value beyond that waits until one is free.
+come back; a value beyond that waits until one is free. A value whose provider hangs keeps at most
+five of them, however often you reload.
 
 ### Offered to other plugins
 

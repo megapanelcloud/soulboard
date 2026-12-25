@@ -83,7 +83,8 @@ A value of more than 256 characters, colour codes included, is cut and ends with
 the cut is left out whole.
 
 `/sb reload` starts the fetching over. There are at most 64 fetching threads, counting those of
-calls that have not come back; a value beyond that waits until one is free.
+calls that have not come back; a value beyond that waits until one is free. One hanging value
+keeps at most five, however often you reload.
 
 ### Lines that are left out
 
