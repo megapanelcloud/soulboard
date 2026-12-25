@@ -1,4 +1,5 @@
-//! Watches the fetches of one name, to tell the admin once about a slow or stuck one.
+//! Watches the fetches of one name, to tell the admin once that it is slow and once that it is
+//! stuck.
 
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,8 @@ pub const STUCK: Duration = Duration::from_secs(1);
 pub struct Watch {
     /// When the call under way began.
     since: Option<Instant>,
-    reported: bool,
+    told_slow: bool,
+    told_stuck: bool,
 }
 
 impl Watch {
@@ -22,20 +24,28 @@ impl Watch {
     /// The call came back: how long it took, when that is to be reported.
     pub fn finish(&mut self, now: Instant) -> Option<Duration> {
         let since = self.since.take()?;
-        self.report(now.saturating_duration_since(since), SLOW)
+        report(
+            &mut self.told_slow,
+            now.saturating_duration_since(since),
+            SLOW,
+        )
     }
 
     /// The call under way, when it is to be reported as not coming back.
     pub fn stuck(&mut self, now: Instant) -> Option<Duration> {
         let since = self.since?;
-        self.report(now.saturating_duration_since(since), STUCK)
+        report(
+            &mut self.told_stuck,
+            now.saturating_duration_since(since),
+            STUCK,
+        )
     }
+}
 
-    fn report(&mut self, took: Duration, limit: Duration) -> Option<Duration> {
-        let report = !self.reported && took >= limit;
-        self.reported |= report;
-        report.then_some(took)
-    }
+fn report(told: &mut bool, took: Duration, limit: Duration) -> Option<Duration> {
+    let report = !*told && took >= limit;
+    *told |= report;
+    report.then_some(took)
 }
 
 #[cfg(test)]
@@ -55,6 +65,16 @@ mod tests {
     }
 
     #[test]
+    fn reports_a_slow_name_again_when_it_gets_stuck() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        watch.start(now);
+        assert_eq!(watch.finish(now + SLOW), Some(SLOW));
+        watch.start(now);
+        assert_eq!(watch.stuck(now + STUCK), Some(STUCK));
+    }
+
+    #[test]
     fn reports_a_call_that_does_not_come_back_once() {
         let mut watch = Watch::default();
         let now = Instant::now();
@@ -63,6 +83,7 @@ mod tests {
         assert_eq!(watch.stuck(now + SLOW), None);
         assert_eq!(watch.stuck(now + STUCK), Some(STUCK));
         assert_eq!(watch.stuck(now + STUCK), None);
-        assert_eq!(watch.finish(now + STUCK * 2), None);
+        // It did come back: that it is slow is news.
+        assert_eq!(watch.finish(now + STUCK * 2), Some(STUCK * 2));
     }
 }

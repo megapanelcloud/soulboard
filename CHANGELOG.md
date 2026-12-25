@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.1.1]
+
+### Changed
+
+- A player who just joined or whose board changed gets the values of other plugins before the
+  updates of players who already see them, so lines that depend on slow values appear sooner.
+- At most 64 threads fetch values of other plugins.
+
+### Fixed
+
+- A placeholder reported as slow is reported again when it stops answering.
+- `/sb reload` ends the threads of earlier values, so they no longer pile up, and asks a provider
+  that hung again.
+- The balance is not formatted when its answer comes back after the plugin stopped.
+
 ## [0.1.0]
 
 **Needs Soulshale `0.1.0-beta.39` or newer.** The first version, a port of

@@ -51,7 +51,7 @@ Minecraft client of version 1.20.3 or newer; older ones see no board.
 
 ## Installation
 
-1. Download `soulboard-0.1.0.soul` from the
+1. Download `soulboard-0.1.1.soul` from the
    [releases page](https://github.com/megapanelcloud/soulboard/releases) and put it into the
    `plugins/` folder of the server. The released file is built for Linux on x86-64; for other
    platforms see [Building](#building).
@@ -146,8 +146,15 @@ plugin decides itself whether its values count hidden players.
 
 These values and `%money%` are fetched in the background and the board shows the last answer, so
 a change appears within two `render-every` intervals. A plugin that is slow to answer is asked for
-one player after the other, so its value updates more rarely the more players are online. One that
-takes 50 ms or does not answer at all is named once in the server log.
+one player after the other, so its value updates more rarely the more players are online. A player
+who just joined or whose board changed goes ahead of these updates. Lines can still be missing for
+a while when many boards appear at once, for example after switching SoulBoard on with a full
+server: 100 players and 60 ms for each answer are about 6 seconds.
+
+A value that takes 50 ms or longer is named once in the server log, and once more if it does not
+answer for a second. `/sb reload` starts the fetching over, so a plugin that hung is asked again.
+There are at most 64 fetching threads, one for each value in use and for each call that has not
+come back; a value beyond that waits until one is free.
 
 ### Offered to other plugins
 

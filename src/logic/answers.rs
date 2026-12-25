@@ -3,6 +3,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+#[derive(Clone, Copy, Debug)]
+struct Fetch {
+    /// The threads it went to; they are dropped together.
+    round: u64,
+    /// Ahead of the refreshes of other players.
+    first: bool,
+}
+
 #[derive(Debug)]
 struct Answer {
     value: Option<String>,
@@ -16,7 +24,7 @@ pub struct Answers {
     /// Asked for and not handed to a fetch yet.
     wanted: BTreeSet<String>,
     /// Names with a fetch waiting or under way.
-    fetching: BTreeSet<String>,
+    fetching: HashMap<String, Fetch>,
 }
 
 impl Answers {
@@ -29,11 +37,21 @@ impl Answers {
         answer.map(|a| a.value.clone())
     }
 
-    /// The names to fetch now: the wanted ones without a fetch under way.
-    pub fn take(&mut self) -> Vec<String> {
+    /// The names to fetch now, each with whether it goes first: the wanted ones without a fetch
+    /// under way in this `round` of threads. One the board lacks goes first, also when a refresh
+    /// of it is already waiting.
+    pub fn take(&mut self, round: u64) -> Vec<(String, bool)> {
         let wanted = std::mem::take(&mut self.wanted).into_iter();
         wanted
-            .filter(|name| self.fetching.insert(name.clone()))
+            .filter_map(|name| {
+                let first = !self.known.get(&name).is_some_and(|a| a.current);
+                let under_way = self.fetching.get(&name);
+                if under_way.is_some_and(|f| f.round == round && (f.first || !first)) {
+                    return None;
+                }
+                self.fetching.insert(name.clone(), Fetch { round, first });
+                Some((name, first))
+            })
             .collect()
     }
 
@@ -65,19 +83,23 @@ impl Answers {
 mod tests {
     use super::*;
 
+    fn names(answers: &mut Answers) -> Vec<String> {
+        answers.take(0).into_iter().map(|(name, _)| name).collect()
+    }
+
     #[test]
     fn keeps_the_last_answer_and_fetches_each_name_once_at_a_time() {
         let mut answers = Answers::default();
-        assert!(answers.take().is_empty());
+        assert!(names(&mut answers).is_empty());
         assert_eq!(answers.ask("money", false), None);
-        assert_eq!(answers.take(), ["money"]);
+        assert_eq!(names(&mut answers), ["money"]);
         // Asked again while the fetch runs: no second one, but other names start.
         assert_eq!(answers.ask("money", false), None);
         assert_eq!(answers.ask("rank", false), None);
-        assert_eq!(answers.take(), ["rank"]);
+        assert_eq!(names(&mut answers), ["rank"]);
         assert!(answers.store("money", Some("$1".into())));
         assert_eq!(answers.ask("money", false), Some(Some("$1".into())));
-        assert_eq!(answers.take(), ["money"]);
+        assert_eq!(names(&mut answers), ["money"]);
         assert!(!answers.store("money", Some("$2".into())));
         assert_eq!(answers.ask("money", false), Some(Some("$2".into())));
         // Nothing knows it: an answer too.
@@ -100,9 +122,34 @@ mod tests {
     fn a_fetch_that_could_not_start_is_tried_again() {
         let mut answers = Answers::default();
         answers.ask("money", false);
-        answers.take();
+        answers.take(0);
         answers.failed("money");
         answers.ask("money", false);
-        assert_eq!(answers.take(), ["money"]);
+        assert_eq!(names(&mut answers), ["money"]);
+    }
+
+    #[test]
+    fn what_the_board_lacks_goes_first() {
+        let mut answers = Answers::default();
+        answers.ask("rank", false);
+        assert_eq!(answers.take(0), [("rank".to_owned(), true)]);
+        answers.store("rank", Some("a".into()));
+        answers.ask("rank", false);
+        assert_eq!(answers.take(0), [("rank".to_owned(), false)]);
+        // The board changes while that refresh waits: the same name moves ahead, once.
+        answers.expire();
+        answers.ask("rank", false);
+        assert_eq!(answers.take(0), [("rank".to_owned(), true)]);
+        answers.ask("rank", false);
+        assert!(answers.take(0).is_empty());
+    }
+
+    #[test]
+    fn a_fetch_of_dropped_threads_is_asked_again() {
+        let mut answers = Answers::default();
+        answers.ask("rank", false);
+        answers.take(0);
+        answers.ask("rank", false);
+        assert_eq!(answers.take(1), [("rank".to_owned(), true)]);
     }
 }

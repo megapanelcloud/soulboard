@@ -9,6 +9,7 @@ pub mod data;
 pub mod diff;
 pub mod kept;
 pub mod parse;
+pub mod queue;
 pub mod sidebar;
 pub mod template;
 pub mod view;

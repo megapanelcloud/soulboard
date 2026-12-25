@@ -74,10 +74,13 @@ name, and the board shows the last answer. A changed value appears within two `r
 intervals. A board that appears or changes waits up to a second for new answers; meanwhile the
 client keeps what it shows.
 
-A plugin that is slow delays its own value only: it is asked for one player after the other. One
-that does not answer keeps its lines at the last value, and leaves them out of a board that
-appears later. The server log names such a placeholder once: after a call of 50 ms or more, or
-after a second without an answer.
+A plugin that is slow delays its own value only: it is asked for one player after the other,
+players who just joined or whose board changed first. One that does not answer keeps its lines at
+the last value, and leaves them out of a board that appears later. The server log names such a
+placeholder once after a call of 50 ms or more, and once after a second without an answer.
+
+`/sb reload` starts the fetching over. There are at most 64 fetching threads, counting those of
+calls that have not come back; a value beyond that waits until one is free.
 
 ### Lines that are left out
 

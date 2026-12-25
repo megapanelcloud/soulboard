@@ -94,6 +94,8 @@ impl App {
     pub fn replace(&self, setup: Setup) {
         *self.setup.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(setup);
         lock(&self.warned).clear();
+        // Before the boards start over, so that they ask the new threads.
+        self.lookups.renew();
         self.generation.fetch_add(1, Ordering::SeqCst);
     }
 
