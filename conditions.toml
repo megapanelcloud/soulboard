@@ -1,0 +1,27 @@
+# Conditions for boards.toml. A board or a line names them in "conditions"; "!name" turns one
+# round. All named conditions have to hold.
+#
+# Types: permission (permission, parse-permission = false), greater-than and less-than (input,
+# value, or-equal = false), equals, contains, starts-with and ends-with (input, value,
+# ignore-case = false). Placeholders are replaced in "input" (parse-input = true) and, when
+# parse-value = true, in "value".
+
+[lowHealth]
+type = "less-than"
+input = "%player_health%"
+value = 8
+
+[highPing]
+type = "greater-than"
+input = "%player_ping%"
+value = 150
+
+# [staff]
+# type = "permission"
+# permission = "myserver.staff"
+#
+# [creative]
+# type = "equals"
+# input = "%player_gamemode%"
+# value = "creative"
+# ignore-case = true

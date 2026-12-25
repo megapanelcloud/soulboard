@@ -1,0 +1,27 @@
+# SoulBoard. The boards are in boards.toml, their conditions in conditions.toml.
+# /sb reload reads all three files again.
+config-version = 1
+
+# Ticks between two updates of the boards (20 ticks are one second). 2 keeps animations smooth;
+# only lines that changed are sent. 1 to 100.
+update-ticks = 2
+# Ticks between two checks of permissions and conditions. 1 to 1200.
+check-ticks = 10
+
+# Which boards a world has. The first entry whose "match" fits the world's dimension counts, and
+# of its boards a player sees the first whose conditions hold. "*" stands for any text.
+[[worlds]]
+match = "minecraft:the_nether"
+boards = ["nether"]
+
+[[worlds]]
+match = "*"
+boards = ["default"]
+
+# Colours of the plugin's chat messages: names such as "gray" or "#5ec8ff".
+[style]
+prefix = "SoulBoard"
+accent = "#5ec8ff"
+text = "gray"
+value = "white"
+error = "red"

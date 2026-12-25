@@ -1,0 +1,15 @@
+# The package description the server reads before it loads the library.
+id = "soulboard"
+name = "SoulBoard"
+version = "0.1.0"
+# Plugin API version the plugin needs.
+api = "1.0"
+# Base name of the library: libsoulboard.so, soulboard.dll, libsoulboard.dylib
+library = "soulboard"
+# Every player's board is updated on the thread of that player's world.
+threading = "concurrent"
+soft-depends = ["soulshale-placeholders", "soulbasics"]
+uses = ["files"]
+# Nothing runs while nobody is online; choices are saved when they change.
+sleep-safe = true
+description = "Animated sidebar scoreboards, per permission, world and condition. Needs Soulshale 0.1.0-beta.39 or newer."

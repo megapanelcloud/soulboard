@@ -1,0 +1,33 @@
+[package]
+name = "soulboard"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Animated sidebar scoreboards for Soulshale, per permission, world and condition."
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.39+mc26.4.1" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+todo = "warn"
+unimplemented = "warn"
+too_many_lines = "warn"
+
+[profile.release]
+# The host catches a plugin's panic; aborting would take the server down.
+panic = "unwind"

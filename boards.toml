@@ -1,0 +1,100 @@
+# The boards. Which world shows which is set in config.toml.
+#
+# A board:
+#   title        a text, a list of texts (an animation) or a table with "frames"
+#   lines        up to 15 lines at once, top to bottom
+#   conditions   names from conditions.toml; the board shows only when they hold
+#   hide-numbers no red numbers on the right (default false)
+#   visible-for  ticks an animation frame stays (default 20; 20 ticks are one second)
+#   render-every ticks until the placeholders of a text are read again (default 10)
+#
+# A line is one of:
+#   "text"                          a fixed line; "" is a blank one
+#   ["frame", "frame"]              an animation
+#   { text = "..", ... }            a text with "conditions", "score", "hide-number",
+#   { frames = [..], ... }          "visible-for" or "render-every"
+#   { first = [ .., .. ], ... }     the first of these whose conditions hold
+# A frame is a text or { text = "..", visible-for = 40, render-every = 20 }.
+#
+# Colours: MiniMessage (<gray>, <#5ec8ff>, <b>, <gradient:red:gold>) or "&7", "&l", "&#5ec8ff".
+# Placeholders: see the README. A line with a placeholder nothing knows is left out, so the
+# money line only shows with an economy plugin.
+
+[default]
+hide-numbers = true
+render-every = 20
+lines = [
+    "",
+    "<#5ec8ff><b>You",
+    " <dark_gray>▪ <gray>Name <white>%player_name%",
+    " <dark_gray>▪ <gray>Money <#6ee7a0>%money%",
+    " <dark_gray>▪ <gray>Kills <white>%player_kills%",
+    " <dark_gray>▪ <gray>Deaths <white>%player_deaths%",
+    "",
+    "<#5ec8ff><b>Server",
+    " <dark_gray>▪ <gray>World <white>%world%",
+    " <dark_gray>▪ <gray>Online <white>%server_online%<dark_gray> / <gray>%server_maxplayers%",
+    { first = [
+        { text = " <dark_gray>▪ <gray>Ping <red>%player_ping% ms", conditions = ["highPing"] },
+        " <dark_gray>▪ <gray>Ping <white>%player_ping% ms",
+    ] },
+    "",
+]
+
+# Put your server's name here.
+[default.title]
+visible-for = 2
+frames = [
+    { text = "<gray>✦ <#5ec8ff><b>WELCOME</b> <gray>✦", visible-for = 80 },
+    "<gray>✦ <b><white>W<#bfe9ff>E<#5ec8ff>LCOME</b> <gray>✦",
+    "<gray>✦ <b><#bfe9ff>W<white>E<#bfe9ff>L<#5ec8ff>COME</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>W<#bfe9ff>E<white>L<#bfe9ff>C<#5ec8ff>OME</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WE<#bfe9ff>L<white>C<#bfe9ff>O<#5ec8ff>ME</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WEL<#bfe9ff>C<white>O<#bfe9ff>M<#5ec8ff>E</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WELC<#bfe9ff>O<white>M<#bfe9ff>E</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WELCO<#bfe9ff>M<white>E</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WELCOM<#bfe9ff>E</b> <gray>✦",
+    "<gray>✦ <b><#5ec8ff>WELCOME</b> <gray>✦",
+]
+
+[nether]
+hide-numbers = true
+render-every = 10
+lines = [
+    "",
+    "<#ff8a50><b>You",
+    " <dark_gray>▪ <gray>Health <#ff6b6b>%player_health%<dark_gray> / <gray>%player_maxhealth%",
+    " <dark_gray>▪ <gray>Level <white>%player_level%",
+    " <dark_gray>▪ <gray>Money <#6ee7a0>%money%",
+    "",
+    { conditions = ["lowHealth"], visible-for = 10, frames = [
+        "<red><b>⚠ Low health ⚠",
+        "<dark_red><b>⚠ Low health ⚠",
+    ] },
+    { text = "<gray>Players here <white>%player_world_online%", conditions = ["!lowHealth"] },
+    "",
+]
+
+[nether.title]
+visible-for = 2
+frames = [
+    { text = "<gray>✦ <#ff8a50><b>NETHER</b> <gray>✦", visible-for = 80 },
+    "<gray>✦ <b><white>N<#ffd0b0>E<#ff8a50>THER</b> <gray>✦",
+    "<gray>✦ <b><#ffd0b0>N<white>E<#ffd0b0>T<#ff8a50>HER</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>N<#ffd0b0>E<white>T<#ffd0b0>H<#ff8a50>ER</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>NE<#ffd0b0>T<white>H<#ffd0b0>E<#ff8a50>R</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>NET<#ffd0b0>H<white>E<#ffd0b0>R</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>NETH<#ffd0b0>E<white>R</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>NETHE<#ffd0b0>R</b> <gray>✦",
+    "<gray>✦ <b><#ff8a50>NETHER</b> <gray>✦",
+]
+
+# A board for your staff: uncomment it and the condition "staff" in conditions.toml, then put
+# it first in a world's list in config.toml, e.g. boards = ["staff", "default"].
+# [staff]
+# conditions = ["staff"]
+# title = "<gold><b>STAFF"
+# lines = [
+#     "<gray>TPS <white>%server_tps%",   # needs soulshale-placeholders
+#     { text = "<gray>Online", score = "%server_online%", hide-number = false },
+# ]

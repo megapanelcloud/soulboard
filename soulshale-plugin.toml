@@ -1,0 +1,6 @@
+#:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+format = 1
+name = "SoulBoard"
+description = "Animated sidebar scoreboards per permission, world and condition, with placeholders. A port of SimpleScore. Needs Soulshale 0.1.0-beta.39 or newer."
+image = "docs/images/icon.png"
+category = "utilities"
