@@ -168,8 +168,8 @@ impl Lookups {
                 Ok(None) => {
                     if !std::mem::replace(&mut threads.told_full, true) {
                         warnings.push(format!(
-                            "too many calls for values of other plugins have not come back; {} \
-                             waits for one to return",
+                            "no thread is free to fetch {}: too many calls have not come back, \
+                             or the boards use more than {MOST} values of other plugins",
                             written(&name)
                         ));
                     }
