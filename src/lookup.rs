@@ -13,6 +13,7 @@ use soulshale_plugin::services::{self, Economy};
 
 use crate::app::lock;
 use crate::logic::queue::Queue;
+use crate::logic::template;
 use crate::logic::watch::Watch;
 use crate::session::Link;
 
@@ -132,6 +133,10 @@ pub struct Lookups {
 impl Lookups {
     /// Fetches what the player's board asked for and no fetch is under way for.
     pub fn request(&self, player: Uuid, link: &Arc<Link>) {
+        // Most updates ask for nothing and need not meet at the lock below.
+        if lock(&link.answers).nothing_wanted() {
+            return;
+        }
         let mut threads = lock(&self.threads);
         if threads.stopped {
             return;
@@ -212,6 +217,7 @@ fn serve(name: &str, shared: &Shared) {
         if shared.closed() {
             return;
         }
+        let answer = answer.map(template::shorten);
         let slow = lock(&shared.watch).finish(Instant::now());
         // Lines and rules that waited for it are looked at right away.
         if let Some(link) = job.link.upgrade()

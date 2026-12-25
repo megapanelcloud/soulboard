@@ -37,6 +37,8 @@ struct State {
     /// Ticks a new board has waited for values.
     waited: u64,
     generation: u64,
+    /// The last update ran to its end, so nothing is left to do until something is due.
+    settled: bool,
 }
 
 /// What other parts tell a player's task and ask of it.
@@ -183,20 +185,30 @@ fn update(ctx: &Ctx<'_>, app: &Arc<App>, link: &Arc<Link>, player: Uuid, ticks: 
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return Ok(()),
     };
-    if link.lost.swap(false, Ordering::SeqCst) {
+    let lost = link.lost.swap(false, Ordering::SeqCst);
+    if lost {
         state.sent = None;
     }
     let generation = app.generation();
-    let mut now = link.changed.swap(false, Ordering::SeqCst);
+    let mut now = link.changed.swap(false, Ordering::SeqCst) || lost;
     if state.generation != generation {
         state.generation = generation;
         state.renderer = Renderer::default();
         now = true;
     }
+    state.since_choice += ticks;
+    state.renderer.advance(ticks);
+    let again = lock(&link.sidebar).reclaim();
+    if !now && !again && state.settled && !due(app, &state) {
+        return Ok(());
+    }
+    state.settled = false;
     let (shown, waiting) = if app.store.hidden(player.to_u128()) {
+        // Nothing to choose until the next check.
+        state.since_choice = 0;
         (None, false)
     } else {
-        look(ctx, app, link, player, &mut state, now, ticks)?
+        look(ctx, app, link, player, &mut state, now)?
     };
     app.lookups.request(player, link);
     let board = shown.as_ref().and(state.board.clone());
@@ -204,10 +216,14 @@ fn update(ctx: &Ctx<'_>, app: &Arc<App>, link: &Arc<Link>, player: Uuid, ticks: 
     let appears = state.sent.is_none() || *lock(&link.shown) != board;
     if waiting && appears && state.waited < APPEAR_WAIT {
         state.waited += ticks;
+        // The look at the sidebar is used up.
+        if again && state.sent.is_some() {
+            app.packets.send(player, &[Change::Display])?;
+            lock(&link.sidebar).shows(packets::OBJECTIVE, packets::OBJECTIVE);
+        }
         return Ok(());
     }
     state.waited = 0;
-    let again = lock(&link.sidebar).reclaim();
     let changes = diff::changes(state.sent.as_ref(), shown.as_ref(), again);
     app.packets.send(player, &changes)?;
     if changes.contains(&Change::Display) {
@@ -221,7 +237,18 @@ fn update(ctx: &Ctx<'_>, app: &Arc<App>, link: &Arc<Link>, player: Uuid, ticks: 
     }
     *lock(&link.shown) = board;
     state.sent = shown;
+    state.settled = true;
     Ok(())
+}
+
+/// Whether the rules that choose the board, or something on it, are to be looked at again.
+fn due(app: &App, state: &State) -> bool {
+    let setup = app.setup();
+    let every = setup.settings.check_ticks;
+    let board = state.board.as_deref().and_then(|n| setup.book.find(n));
+    // A hidden or missing board only waits for the next choice.
+    state.since_choice >= every
+        || state.sent.is_some() && board.is_some_and(|b| state.renderer.due(b, every))
 }
 
 /// Chooses the player's board and fills it in; `true` when values are still on their way.
@@ -232,13 +259,10 @@ fn look(
     player: Uuid,
     state: &mut State,
     now: bool,
-    ticks: u64,
 ) -> Result<(Option<Shown>, bool)> {
     let setup = app.setup();
     let settings = &setup.settings;
     let mut viewer = Viewer::new(ctx, app, link, player);
-    state.since_choice += ticks;
-    state.renderer.advance(ticks);
     // Choosing asks the rules of boards, so it runs as often as the rules of lines.
     let board = if now || state.since_choice >= settings.check_ticks {
         state.since_choice = 0;

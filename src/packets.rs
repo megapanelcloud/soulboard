@@ -51,14 +51,19 @@ fn packet(change: &Change) -> Result<OutPacket> {
     })
 }
 
-/// Shows the sidebar of the server's scoreboard again, if it has one; the client still knows
-/// its objective.
+/// Shows again what the board covered: another plugin's objective the client still has, or else
+/// the sidebar of the server's scoreboard. Without either the sidebar stays empty.
 pub fn restore_sidebar(player: Uuid, sidebar: &Mutex<Sidebar>) -> Result<()> {
-    let Some(objective) = Objective::in_slot(DisplaySlot::Sidebar)? else {
-        return Ok(());
+    let covered = lock(sidebar).before().map(str::to_owned);
+    let name = match covered {
+        Some(name) => name,
+        None => match Objective::in_slot(DisplaySlot::Sidebar)? {
+            Some(objective) => objective.name().to_owned(),
+            None => return Ok(()),
+        },
     };
-    let body = packets::display_objective(SIDEBAR, objective.name()).encode()?;
-    lock(sidebar).shows(objective.name(), OBJECTIVE);
+    let body = packets::display_objective(SIDEBAR, &name).encode()?;
+    lock(sidebar).shows(&name, OBJECTIVE);
     network::send(player, &body, FLAGS)
 }
 

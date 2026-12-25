@@ -12,6 +12,9 @@ All notable changes to this project are documented in this file. The format foll
 - A player who just joined or whose board changed gets the values of other plugins before the
   updates of players who already see them, so lines that depend on slow values appear sooner.
 - At most 64 threads fetch values of other plugins.
+- A value of another plugin longer than 256 characters is cut.
+- A board is only rebuilt when a rule, a frame or a value is due, and online players are counted
+  once for all boards, so many players cost less.
 
 ### Fixed
 
@@ -19,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 - `/sb reload` ends the threads of earlier values, so they no longer pile up, and asks a provider
   that hung again.
 - The balance is not formatted when its answer comes back after the plugin stopped.
+- Switching the board off brings back the sidebar another plugin showed before.
 
 ## [0.1.0]
 

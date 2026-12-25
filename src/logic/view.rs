@@ -62,12 +62,32 @@ pub struct Renderer {
     /// Ticks since the board started.
     tick: u64,
     checked: Option<u64>,
+    /// When the first score is to be read again.
+    scores_due: Option<u64>,
 }
 
 fn holding(book: &Book, variants: &[Variant], source: &mut dyn Source) -> Option<usize> {
     variants
         .iter()
         .position(|v| v.rules.hold(&book.conditions, source))
+}
+
+/// Whether a kept text still is the one to show.
+fn fresh(cache: Option<&Cached>, variant: usize, frame: usize, tick: u64, every: u64) -> bool {
+    cache.is_some_and(|c| {
+        let same = c.variant == variant && c.frame == frame;
+        same && !c.filled.pending && tick - c.at < every
+    })
+}
+
+/// Whether a text is at another frame, or too old, than the one kept.
+fn stale(variants: &[Variant], chosen: Option<usize>, tick: u64, cache: Option<&Cached>) -> bool {
+    let line = chosen.and_then(|v| Some((v, &variants.get(v)?.line)));
+    line.is_some_and(|(variant, line)| {
+        let frame = line.frame_at(tick);
+        let spec = frame.and_then(|f| Some((f, line.frames.get(f)?)));
+        spec.is_some_and(|(f, spec)| !fresh(cache, variant, f, tick, spec.render_every))
+    })
 }
 
 /// The text to show and how long its values may be kept.
@@ -83,11 +103,7 @@ fn render<'a>(
     let line = &variants.get(variant)?.line;
     let frame = line.frame_at(tick)?;
     let spec = line.frames.get(frame)?;
-    let fresh = cache.as_ref().is_some_and(|c| {
-        let same = c.variant == variant && c.frame == frame;
-        same && !c.filled.pending && tick - c.at < spec.render_every
-    });
-    if !fresh {
+    if !fresh(cache.as_ref(), variant, frame, tick, spec.render_every) {
         let mut reading = values.reading(source, tick, spec.render_every);
         let filled = template::fill(&spec.text, &mut reading);
         *cache = Some(Cached {
@@ -127,6 +143,26 @@ impl Renderer {
     /// Moves the animations on.
     pub fn advance(&mut self, ticks: u64) {
         self.tick = self.tick.saturating_add(ticks);
+    }
+
+    /// Whether [`Renderer::show`] may give another board than last time: a rule, a frame or a
+    /// value is due.
+    pub fn due(&self, board: &Board, check_every: u64) -> bool {
+        self.checked.is_none_or(|at| self.tick - at >= check_every)
+            || self.scores_due.is_some_and(|at| self.tick >= at)
+            || stale(
+                &board.title,
+                self.title,
+                self.tick,
+                self.title_cache.as_ref(),
+            )
+            || board
+                .entries
+                .iter()
+                .zip(self.lines.iter().zip(&self.cache))
+                .any(|(entry, (variant, cache))| {
+                    stale(&entry.variants, *variant, self.tick, cache.as_ref())
+                })
     }
 
     /// Asks the rules again when `every` ticks went by, or at once with `now`.
@@ -191,6 +227,7 @@ impl Renderer {
             f.text.clone()
         });
         let mut rows = Vec::new();
+        self.scores_due = None;
         let count = board.entries.len();
         let chosen = self.lines.iter().zip(&mut self.cache);
         for (slot, (entry, (variant, cache))) in board.entries.iter().zip(chosen).enumerate() {
@@ -207,7 +244,14 @@ impl Renderer {
             }
             let text = filled.text.clone();
             let mut reading = values.reading(source, self.tick, keep);
-            if let Some(score) = Self::score(entry, count - slot, &mut reading) {
+            let score = Self::score(entry, count - slot, &mut reading);
+            if entry.score.is_some() {
+                // A score still on its way is asked for again right away.
+                let due = reading.oldest() + keep;
+                let due = if reading.pending_seen() { 0 } else { due };
+                self.scores_due = Some(self.scores_due.map_or(due, |first| first.min(due)));
+            }
+            if let Some(score) = score {
                 rows.push(Some(Row {
                     slot,
                     text,
@@ -328,6 +372,33 @@ permission = "staff"
         let (shown, _) = renderer.show(&book, board, 100, false, &mut source);
         assert_eq!(texts(&shown), ["b 2", "x"]);
         assert_eq!(shown.rows[1].score, 2);
+    }
+
+    #[test]
+    fn an_update_that_is_not_due_would_change_nothing() {
+        let book = book(
+            "[b]\ntitle=[{ text = 'x', visible-for = 20 }, 'y']\nvisible-for=6\n\
+             render-every=14\nlines=[['%v% a', '%v% b'], 'fixed', \
+             { text = 'low', conditions = ['low'] }, { text = 's', score = '%health%' }]\n",
+        );
+        let board = book.find("b").unwrap();
+        let mut source = Fixed::new(&[("v", "1"), ("health", "20")]);
+        let mut renderer = Renderer::default();
+        let mut last = renderer.show(&book, board, 10, false, &mut source).0;
+        let mut skipped = 0;
+        for step in 1..200_u64 {
+            source.set("v", &step.to_string());
+            source.set("health", &(step % 17).to_string());
+            renderer.advance(2);
+            let due = renderer.due(board, 10);
+            let shown = renderer.show(&book, board, 10, false, &mut source).0;
+            if !due {
+                assert_eq!(shown, last, "step {step}");
+                skipped += 1;
+            }
+            last = shown;
+        }
+        assert!(skipped > 50, "{skipped}");
     }
 
     #[test]

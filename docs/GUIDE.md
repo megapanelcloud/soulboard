@@ -79,6 +79,9 @@ players who just joined or whose board changed first. One that does not answer k
 the last value, and leaves them out of a board that appears later. The server log names such a
 placeholder once after a call of 50 ms or more, and once after a second without an answer.
 
+A value of more than 256 characters, colour codes included, is cut and ends with `…`; a code at
+the cut is left out whole.
+
 `/sb reload` starts the fetching over. There are at most 64 fetching threads, counting those of
 calls that have not come back; a value beyond that waits until one is free.
 
@@ -146,4 +149,5 @@ only the title or lines that changed.
 
 The board comes back one update after another sidebar is cleared or removed; a sidebar that is
 swapped for another one stays. Without a board (switched off,
-or none for the world) the sidebar of the server's scoreboard is shown again.
+or none for the world) the sidebar the board covered is shown again: another plugin's, as long as
+the client still has it, or else the one of the server's scoreboard.

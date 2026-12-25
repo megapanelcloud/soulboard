@@ -5,6 +5,7 @@ pub mod answers;
 pub mod arrivals;
 pub mod board;
 pub mod condition;
+pub mod crowd;
 pub mod data;
 pub mod diff;
 pub mod kept;

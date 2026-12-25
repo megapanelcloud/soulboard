@@ -66,6 +66,46 @@ pub fn substitute_raw(template: &str, source: &mut dyn Source) -> String {
     out
 }
 
+/// Characters of another plugin's value that reach a board.
+pub const LONGEST: usize = 256;
+
+/// Cuts a long value of another plugin and ends it with `…`, never inside a colour code.
+pub fn shorten(mut value: String) -> String {
+    let Some((end, _)) = value.char_indices().nth(LONGEST) else {
+        return value;
+    };
+    value.truncate(end);
+    if let Some(start) = broken_code(&value) {
+        value.truncate(start);
+    }
+    value.push('…');
+    value
+}
+
+/// Where a colour code begins that the end of the text cuts off.
+fn broken_code(text: &str) -> Option<usize> {
+    // The longest code, `&x&r&r&g&g&b&b`, has 14 characters.
+    let tail: Vec<(usize, char)> = text.char_indices().rev().take(13).collect();
+    tail.iter().rev().enumerate().find_map(|(i, (at, c))| {
+        let rest: Vec<char> = tail.iter().rev().skip(i + 1).map(|(_, c)| *c).collect();
+        let cut = matches!(c, '&' | '§')
+            && match rest.first() {
+                None => true,
+                Some('#') => rest.len() < 7 && rest.iter().skip(1).all(char::is_ascii_hexdigit),
+                // Whole, it takes 13 characters after the first, more than the tail holds.
+                Some('x' | 'X') => rest.iter().skip(1).enumerate().all(|(n, c)| {
+                    if n % 2 == 0 {
+                        matches!(c, '&' | '§')
+                    } else {
+                        c.is_ascii_hexdigit()
+                    }
+                }),
+                Some(_) => false,
+            };
+        cut.then_some(*at)
+    })
+}
+
 /// Stands after every value until the codes are translated, so that a value ending in `&` does
 /// not make a code with the text behind it.
 const END_OF_VALUE: char = '\0';
@@ -262,6 +302,26 @@ pub mod tests {
         assert_eq!(fill("%a%", &mut source).text, "\\\\\\<red>x\\\\");
         assert_eq!(fill("%b%cash", &mut source).text, "hi&cash");
         assert_eq!(fill("%c%0000", &mut source).text, "<green>yes&#ff0000");
+    }
+
+    #[test]
+    fn long_values_are_cut_between_codes() {
+        let full = "a".repeat(LONGEST);
+        assert_eq!(shorten(full.clone()), full);
+        assert_eq!(shorten(format!("{full}b")), format!("{full}…"));
+        let cut = |code: &str, kept: usize| {
+            let head = "a".repeat(LONGEST - kept);
+            shorten(format!("{head}{code}tail"))
+        };
+        for (code, kept) in [("&c", 1), ("&#ff8800", 5), ("§x§f§f§8§8§0§0", 9)] {
+            let head = "a".repeat(LONGEST - kept);
+            assert_eq!(cut(code, kept), format!("{head}…"), "{code}");
+        }
+        // Whole codes and escapes stay.
+        let head = "a".repeat(LONGEST - 8);
+        assert_eq!(cut("&#ff8800", 8), format!("{head}&#ff8800…"));
+        let head = "é".repeat(LONGEST - 1);
+        assert_eq!(shorten(format!("{head}<<")), format!("{head}<…"));
     }
 
     #[test]

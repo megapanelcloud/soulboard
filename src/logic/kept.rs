@@ -16,12 +16,18 @@ pub struct Reading<'a> {
     max_age: u64,
     /// When the oldest value given out was read.
     oldest: u64,
+    /// Some value asked for was still on its way.
+    pending: bool,
 }
 
 impl Reading<'_> {
     /// A text filled here is as old as its oldest value.
     pub fn oldest(&self) -> u64 {
         self.oldest
+    }
+
+    pub fn pending_seen(&self) -> bool {
+        self.pending
     }
 }
 
@@ -38,6 +44,7 @@ impl Kept {
             tick,
             max_age,
             oldest: tick,
+            pending: false,
         }
     }
 }
@@ -54,6 +61,8 @@ impl Source for Reading<'_> {
         if value.is_some() || !self.source.pending(name) {
             let entry = (value.clone(), self.tick);
             self.kept.0.insert(name.to_owned(), entry);
+        } else {
+            self.pending = true;
         }
         value
     }

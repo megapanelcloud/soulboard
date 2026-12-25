@@ -144,6 +144,8 @@ Any other placeholder is asked for at the server, so those of
 work, for example `%server_tps%` or `%soulskins_skin%`. SoulBoard also runs without them. Such a
 plugin decides itself whether its values count hidden players.
 
+A value of more than 256 characters is cut and ends with `…`.
+
 These values and `%money%` are fetched in the background and the board shows the last answer, so
 a change appears within two `render-every` intervals. A plugin that is slow to answer is asked for
 one player after the other, so its value updates more rarely the more players are online. A player
@@ -187,7 +189,8 @@ come back; a value beyond that waits until one is free.
   set with `/scoreboard objectives setdisplay sidebar` or by another plugin before.
 - A sidebar set while the board is shown stays, also when it is swapped for another one; when it
   is cleared or removed, the board returns a moment later.
-- Switching the board off brings back the sidebar of the server's scoreboard, if it has one.
+- Switching the board off brings back the sidebar it covered: another plugin's, as long as the
+  client still has it, or else the one of the server's scoreboard.
 - Bedrock players have not been tried.
 
 ## Building

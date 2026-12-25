@@ -1,14 +1,16 @@
 //! The placeholders SoulBoard answers itself; every other one, and money, comes from the last
 //! answer fetched in the background.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Instant;
 
 use soulshale_plugin::abi::players::PlayerInfo;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{World, raw, server};
 
-use crate::app::{App, lock};
+use crate::app::{App, WorldKey, lock};
+use crate::logic::crowd;
 use crate::logic::template::Source;
 use crate::session::Link;
 
@@ -66,6 +68,41 @@ fn game_mode(mode: u32) -> &'static str {
         3 => "Spectator",
         _ => "Survival",
     }
+}
+
+/// Everyone who counts as online. Taken once in a while for all boards; no lock is held while
+/// the server is asked.
+fn counted(app: &App) -> Result<Arc<HashSet<u128>>> {
+    let now = Instant::now();
+    if let Some(kept) = lock(&app.online).get(now) {
+        return Ok(kept);
+    }
+    let online = Player::online()?;
+    let ids = online.iter().map(|p| p.uuid().to_u128());
+    let arrivals = lock(&app.arrivals);
+    let counted = ids.filter(|id| arrivals.counts(*id, now)).collect();
+    drop(arrivals);
+    Ok(lock(&app.online).keep(counted, now))
+}
+
+/// The same for each world.
+fn counted_worlds(app: &App) -> Result<Arc<HashMap<WorldKey, HashSet<u128>>>> {
+    let now = Instant::now();
+    if let Some(kept) = lock(&app.worlds).get(now) {
+        return Ok(kept);
+    }
+    let positions = Player::positions()?;
+    let mut worlds: HashMap<WorldKey, HashSet<u128>> = HashMap::new();
+    let arrivals = lock(&app.arrivals);
+    for position in &positions {
+        let id = position.player.to_u128();
+        if arrivals.counts(id, now) {
+            let world = (position.world.index, position.world.generation);
+            worlds.entry(world).or_default().insert(id);
+        }
+    }
+    drop(arrivals);
+    Ok(lock(&app.worlds).keep(worlds, now))
 }
 
 /// One player as their board sees them. Lives for one update, on the player's world thread.
@@ -131,25 +168,16 @@ impl<'a, 'c> Viewer<'a, 'c> {
     /// Players online that the viewer may know of, in all worlds or in their own.
     fn online(&mut self, same_world: bool) -> Result<usize> {
         let world = self.info()?.world;
-        let ids: Vec<Uuid> = if same_world {
-            let positions = Player::positions()?;
-            let here = positions
-                .iter()
-                .filter(|p| (p.world.index, p.world.generation) == (world.index, world.generation));
-            here.map(|p| p.player).collect()
-        } else {
-            Player::online()?.iter().map(|p| p.uuid()).collect()
-        };
         let own = self.id.to_u128();
-        let hidden: HashSet<u128> = self.hidden()?.iter().map(|id| id.to_u128()).collect();
-        let arrivals = lock(&self.app.arrivals);
-        let now = Instant::now();
-        let seen = |id: &u128| !hidden.contains(id) && arrivals.counts(*id, now);
-        Ok(ids
-            .iter()
-            .map(|id| id.to_u128())
-            .filter(|id| *id == own || seen(id))
-            .count())
+        let app = self.app;
+        let hidden: Vec<u128> = self.hidden()?.iter().map(|id| id.to_u128()).collect();
+        Ok(if same_world {
+            let worlds = counted_worlds(app)?;
+            let here = worlds.get(&(world.index, world.generation));
+            crowd::seen(here, own, &hidden)
+        } else {
+            crowd::seen(Some(&*counted(app)?), own, &hidden)
+        })
     }
 
     fn health(&self, max: bool) -> Result<f64> {

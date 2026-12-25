@@ -7,6 +7,8 @@ pub struct Sidebar {
     other: Option<String>,
     /// The objective last taken from the client; showing it again shows nothing.
     removed: Option<String>,
+    /// Somebody else's objective that stood there last and that the client still has.
+    before: Option<String>,
     emptied: Option<Emptied>,
 }
 
@@ -23,6 +25,11 @@ impl Sidebar {
     pub fn shows(&mut self, objective: &str, own: &str) {
         let empty = objective.is_empty() || self.removed.as_deref() == Some(objective);
         self.other = (!empty && objective != own).then(|| objective.to_owned());
+        if empty {
+            self.before = None;
+        } else if objective != own {
+            self.before.clone_from(&self.other);
+        }
         self.emptied = empty.then(|| self.emptied.unwrap_or(Emptied::Now));
     }
 
@@ -30,6 +37,9 @@ impl Sidebar {
     /// stood there.
     pub fn removes(&mut self, objective: &str) {
         self.removed = Some(objective.to_owned());
+        if self.before.as_deref() == Some(objective) {
+            self.before = None;
+        }
         if self.other.as_deref() == Some(objective) {
             self.other = None;
             self.emptied = Some(Emptied::Now);
@@ -57,6 +67,11 @@ impl Sidebar {
     /// Whether somebody else's objective stands there.
     pub fn taken(&self) -> bool {
         self.other.is_some()
+    }
+
+    /// The objective to show again when the own one goes.
+    pub fn before(&self) -> Option<&str> {
+        self.before.as_deref()
     }
 
     /// The client started over.
@@ -115,6 +130,24 @@ mod tests {
             assert!(!sidebar.reclaim() && !sidebar.reclaim());
             assert!(sidebar.taken());
         }
+    }
+
+    #[test]
+    fn remembers_what_the_board_covers_while_the_client_has_it() {
+        let mut sidebar = Sidebar::default();
+        sidebar.shows("game", OWN);
+        sidebar.shows(OWN, OWN);
+        assert_eq!(sidebar.before(), Some("game"));
+        sidebar.removes("health");
+        assert_eq!(sidebar.before(), Some("game"));
+        sidebar.removes("game");
+        assert_eq!(sidebar.before(), None);
+        // Cleared on purpose, then covered: nothing to give back.
+        sidebar.adds("game");
+        sidebar.shows("game", OWN);
+        sidebar.shows("", OWN);
+        sidebar.shows(OWN, OWN);
+        assert_eq!(sidebar.before(), None);
     }
 
     #[test]

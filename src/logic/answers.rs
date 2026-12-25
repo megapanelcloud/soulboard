@@ -37,6 +37,11 @@ impl Answers {
         answer.map(|a| a.value.clone())
     }
 
+    /// Whether no name was asked for since the last [`Answers::take`].
+    pub fn nothing_wanted(&self) -> bool {
+        self.wanted.is_empty()
+    }
+
     /// The names to fetch now, each with whether it goes first: the wanted ones without a fetch
     /// under way in this `round` of threads. One the board lacks goes first, also when a refresh
     /// of it is already waiting.

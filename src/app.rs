@@ -10,11 +10,15 @@ use soulshale_plugin::{data_dir, scheduler};
 use crate::config::{self, Settings};
 use crate::logic::arrivals::Arrivals;
 use crate::logic::board::Book;
+use crate::logic::crowd::Recent;
 use crate::logic::parse;
 use crate::lookup::Lookups;
 use crate::packets;
 use crate::session::Session;
 use crate::storage::{self, Store};
+
+/// A world's index and generation.
+pub type WorldKey = (u32, u32);
 
 /// The files as last read.
 #[derive(Debug, Default)]
@@ -62,6 +66,9 @@ pub struct App {
     pub store: Store,
     pub packets: packets::Cache,
     pub arrivals: Mutex<Arrivals>,
+    /// Who counts as online, in all worlds and in each.
+    pub online: Mutex<Recent<HashSet<u128>>>,
+    pub worlds: Mutex<Recent<HashMap<WorldKey, HashSet<u128>>>>,
     pub lookups: Lookups,
     /// Placeholders already reported as unknown.
     warned: Mutex<HashSet<String>>,
@@ -77,6 +84,8 @@ impl App {
             store,
             packets: packets::Cache::default(),
             arrivals: Mutex::default(),
+            online: Mutex::default(),
+            worlds: Mutex::default(),
             lookups: Lookups::default(),
             warned: Mutex::default(),
             stopping: AtomicBool::new(false),
